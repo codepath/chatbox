@@ -1030,5 +1030,19 @@ mindmap
   threads: [],
 }
 
-defaultSessionsForCN.unshift(imageCreatorSessionForCN, artifactSessionCN, mermaidSessionCN)
-defaultSessionsForEN.unshift(imageCreatorSessionForEN, artifactSessionEN, mermaidSessionEN)
+export const myFirstChatSession: Session = {
+  id: 'my-first-chat-session-001',
+  name: 'My First Chat',
+  type: 'chat',
+  starred: true,
+  messages: [
+    {
+      id: 'my-first-chat-message-001',
+      role: 'system' as const,
+      content: 'You are a helpful assistant.',
+    },
+  ].map(migrateMessage),
+}
+
+defaultSessionsForCN.unshift(myFirstChatSession, imageCreatorSessionForCN, artifactSessionCN, mermaidSessionCN)
+defaultSessionsForEN.unshift(myFirstChatSession, imageCreatorSessionForEN, artifactSessionEN, mermaidSessionEN)
