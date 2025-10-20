@@ -420,6 +420,7 @@ function Main() {
                     input += "\n\n-------------------\n\n";
                     setMessageInput(input);
                   }}
+                  addToast={store.addToast}
                 />
               ))}
             </List>
@@ -488,6 +489,7 @@ function Main() {
         {store.toasts.map((toast) => (
           <Snackbar
             open
+            autoHideDuration={2000}
             onClose={() => store.removeToast(toast.id)}
             message={toast.content}
             anchorOrigin={{ vertical: "top", horizontal: "right" }}
