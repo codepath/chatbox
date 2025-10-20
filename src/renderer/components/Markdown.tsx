@@ -170,6 +170,8 @@ function BlockCode(props: {
     []
   )
   const [collapsedState, setCollapsedState] = useState<codeblockStateRecorder.CodeblockState>(initialState)
+  const [copied, setCopied] = useState(false)
+
   useEffect(() => {
     if (generating) {
       codeblockStateRecorder.saveState({
@@ -204,7 +206,8 @@ function BlockCode(props: {
       event.stopPropagation() // 优化搜索窗口中的展开逻辑
       event.preventDefault()
       copyToClipboard(String(children))
-      toastActions.add(t('copied to clipboard'))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000) // Reset after 2 seconds
     },
     [children]
   )
@@ -220,7 +223,7 @@ function BlockCode(props: {
   )
 
   return (
-    <div>
+    <div className="group">
       <div
         className="py-0.5 px-1"
         style={{
@@ -269,11 +272,17 @@ function BlockCode(props: {
             />
           )}
           {!hiddenCodeCopyButton && (
-            <ContentCopyIcon
-              className="cursor-pointer text-white opacity-30 hover:bg-gray-800 hover:opacity-100 mx-1"
-              fontSize="small"
-              onClick={onClickCopy}
-            />
+            <div className="flex items-center mx-1">
+              {copied ? (
+                <span className="text-green-400 text-xs font-semibold px-2">Copied!</span>
+              ) : (
+                <ContentCopyIcon
+                  className="cursor-pointer text-white opacity-0 group-hover:opacity-30 hover:!opacity-100 hover:bg-gray-800 transition-opacity"
+                  fontSize="small"
+                  onClick={onClickCopy}
+                />
+              )}
+            </div>
           )}
         </div>
       </div>
