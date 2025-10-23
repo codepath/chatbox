@@ -15,6 +15,49 @@ html[data-theme='dark'] {
     // https://stackoverflow.com/questions/59257368/how-to-dynamically-change-the-theme-using-highlight-js
     @include meta.load-css('highlight.js/styles/github-dark');
 
+    // ------------ Code Block Copy Button ---------------
+    
+    /* Code block copy button styles for dark theme */
+    .hljs {
+        position: relative;
+    }
+
+    .code-copy-button {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        opacity: 0;
+        transition: opacity 0.2s ease, background-color 0.2s ease;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 4px;
+        padding: 4px 8px;
+        cursor: pointer;
+        font-size: 12px;
+        color: #ffffff;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        z-index: 10;
+    }
+
+    .hljs:hover .code-copy-button {
+        opacity: 1;
+    }
+
+    .code-copy-button:hover {
+        background: rgba(255, 255, 255, 0.2);
+        border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .code-copy-button.copied {
+        background: #4caf50;
+        border-color: #4caf50;
+        color: white;
+    }
+
+    .code-copy-button:active {
+        transform: scale(0.95);
+    }
+
     // ------------ 滚动条 ---------------
 
     /* 设置滚动条的宽度, 背景色与边框 */
@@ -63,6 +106,49 @@ html[data-theme='light'] {
 
     // https://stackoverflow.com/questions/59257368/how-to-dynamically-change-the-theme-using-highlight-js
     @include meta.load-css('highlight.js/styles/github');
+
+    // ------------ Code Block Copy Button ---------------
+    
+    /* Code block copy button styles for light theme */
+    .hljs {
+        position: relative;
+    }
+
+    .code-copy-button {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        opacity: 0;
+        transition: opacity 0.2s ease, background-color 0.2s ease;
+        background: rgba(0, 0, 0, 0.1);
+        border: 1px solid rgba(0, 0, 0, 0.2);
+        border-radius: 4px;
+        padding: 4px 8px;
+        cursor: pointer;
+        font-size: 12px;
+        color: #333333;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        z-index: 10;
+    }
+
+    .hljs:hover .code-copy-button {
+        opacity: 1;
+    }
+
+    .code-copy-button:hover {
+        background: rgba(0, 0, 0, 0.2);
+        border-color: rgba(0, 0, 0, 0.3);
+    }
+
+    .code-copy-button.copied {
+        background: #4caf50;
+        border-color: #4caf50;
+        color: white;
+    }
+
+    .code-copy-button:active {
+        transform: scale(0.95);
+    }
 
     // ------------ 滚动条 ---------------
 

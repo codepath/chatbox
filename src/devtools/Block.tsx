@@ -23,6 +23,7 @@ import * as wordCount from './utils'
 import FormatQuoteIcon from '@mui/icons-material/FormatQuote';
 import 'github-markdown-css/github-markdown-light.css'
 import mila from 'markdown-it-link-attributes'
+import useStore from './store'
 
 const md = new MarkdownIt({
     linkify: true,
@@ -65,6 +66,8 @@ function _Block(props: Props) {
     const { msg, setMsg } = props
     const [isHovering, setIsHovering] = useState(false)
     const [isEditing, setIsEditing] = useState(false)
+    const blockRef = useRef<HTMLDivElement>(null)
+    const store = useStore()
 
     const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
     const open = Boolean(anchorEl);
@@ -83,6 +86,140 @@ function _Block(props: Props) {
     if (props.showTokenCount) {
         tips.push(`token estimate: ${wordCount.estimateTokens(msg.content)}`)
     }
+
+    // Code block copy functionality
+    const addCopyButtonsToCodeBlocks = (container: HTMLElement) => {
+        const codeBlocks = container.querySelectorAll('pre.hljs');
+        codeBlocks.forEach((block, index) => {
+            // Skip if button already exists
+            if (block.querySelector('.code-copy-button')) return;
+            
+            // Skip empty code blocks
+            const codeElement = block.querySelector('code');
+            if (!codeElement || !codeElement.textContent?.trim()) return;
+            
+            const button = document.createElement('button') as HTMLButtonElement;
+            button.className = 'code-copy-button';
+            button.textContent = 'Copy';
+            button.setAttribute('aria-label', `Copy code block ${index + 1}`);
+            button.setAttribute('title', 'Copy code to clipboard');
+            button.setAttribute('type', 'button');
+            
+            // Prevent event bubbling to avoid conflicts
+            button.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                copyCodeBlock(block, button);
+            };
+            
+            // Ensure the block has relative positioning
+            (block as HTMLElement).style.position = 'relative';
+            block.appendChild(button);
+        });
+    };
+
+    const copyCodeBlock = async (block: Element, button: HTMLButtonElement) => {
+        const codeElement = block.querySelector('code');
+        if (!codeElement) {
+            store.addToast('No code content found');
+            return;
+        }
+
+        const codeText = codeElement.textContent || '';
+        if (!codeText.trim()) {
+            store.addToast('Code block is empty');
+            return;
+        }
+
+        // Disable button during copy operation
+        button.disabled = true;
+        button.textContent = 'Copying...';
+
+        try {
+            // Check if clipboard API is available
+            if (!navigator.clipboard) {
+                throw new Error('Clipboard API not supported');
+            }
+
+            await navigator.clipboard.writeText(codeText);
+            store.addToast(`Code copied to clipboard (${codeText.length} characters)`);
+            
+            // Visual feedback
+            button.textContent = 'Copied!';
+            button.classList.add('copied');
+            
+            // Reset button after delay
+            setTimeout(() => {
+                button.textContent = 'Copy';
+                button.classList.remove('copied');
+                button.disabled = false;
+            }, 2000);
+            
+        } catch (err) {
+            console.error('Failed to copy code:', err);
+            
+            // Fallback for older browsers
+            try {
+                const textArea = document.createElement('textarea');
+                textArea.value = codeText;
+                textArea.style.position = 'fixed';
+                textArea.style.left = '-999999px';
+                textArea.style.top = '-999999px';
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textArea);
+                
+                store.addToast('Code copied to clipboard (fallback method)');
+                button.textContent = 'Copied!';
+                button.classList.add('copied');
+                
+                setTimeout(() => {
+                    button.textContent = 'Copy';
+                    button.classList.remove('copied');
+                    button.disabled = false;
+                }, 2000);
+                
+            } catch (fallbackErr) {
+                console.error('Fallback copy failed:', fallbackErr);
+                store.addToast('Failed to copy code - please select and copy manually');
+                button.textContent = 'Copy';
+                button.disabled = false;
+            }
+        }
+    };
+
+    // Add copy buttons to code blocks after markdown rendering
+    useEffect(() => {
+        if (blockRef.current && !isEditing) {
+            // Small delay to ensure markdown is fully rendered
+            const timer = setTimeout(() => {
+                if (blockRef.current) {
+                    addCopyButtonsToCodeBlocks(blockRef.current);
+                }
+            }, 100);
+            
+            return () => {
+                clearTimeout(timer);
+                // Clean up any existing copy buttons when component unmounts or content changes
+                if (blockRef.current) {
+                    const existingButtons = blockRef.current.querySelectorAll('.code-copy-button');
+                    existingButtons.forEach(button => button.remove());
+                }
+            };
+        }
+    }, [msg.content, isEditing]);
+
+    // Cleanup function for when component unmounts
+    useEffect(() => {
+        return () => {
+            if (blockRef.current) {
+                const existingButtons = blockRef.current.querySelectorAll('.code-copy-button');
+                existingButtons.forEach(button => button.remove());
+            }
+        };
+    }, []);
     return (
         <ListItem
             id={props.id}
@@ -151,6 +288,7 @@ function _Block(props: Props) {
                                     />
                                 ) : (
                                     <Box
+                                        ref={blockRef}
                                         sx={{
                                             // bgcolor: "Background",
                                         }}
