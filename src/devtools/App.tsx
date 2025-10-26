@@ -196,6 +196,7 @@ function Main() {
                                 store.chatSessions.map((session, ix) => (
                                     <SessionItem selected={store.currentSession.id === session.id}
                                         session={session}
+                                        index={ix}
                                         switchMe={() => {
                                             store.switchCurrentSession(session)
                                             document.getElementById('message-input')?.focus() // better way?
@@ -207,6 +208,7 @@ function Main() {
                                             store.createChatSession(newSession, ix)
                                         }}
                                         editMe={() => setConfigureChatConfig(session)}
+                                        reorderSession={store.reorderSessions}
                                     />
                                 ))
                             }
@@ -423,7 +425,7 @@ function MessageInput(props: {
         if (event) {
             event.preventDefault()
         }
-        if (messageInput.length === 0) {
+        if (messageInput.trim().length === 0) {
             return
         }
         props.onSubmit(createMessage('user', messageInput))
@@ -443,7 +445,7 @@ function MessageInput(props: {
                         autoFocus
                         id='message-input'
                         onKeyDown={(event) => {
-                            if (event.keyCode === 13 && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+                            if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
                                 event.preventDefault()
                                 submit()
                                 return
