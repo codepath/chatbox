@@ -22,6 +22,8 @@ import {
   Divider,
   TextField,
 } from "@mui/material";
+import { DndContext, closestCenter } from "@dnd-kit/core";
+import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { Session, createSession, Message, createMessage } from "./types";
 import ChatIcon from "@mui/icons-material/Chat";
 import useStore, { openLink } from "./store";
@@ -212,37 +214,57 @@ function Main() {
 
             <Divider />
 
-            <MenuList
-              sx={{
-                width: "100%",
-                // bgcolor: 'background.paper',
-                position: "relative",
-                overflow: "auto",
-                // height: '30vh',
-                height: "60vh",
-                "& ul": { padding: 0 },
+            <DndContext
+              collisionDetection={closestCenter}
+              onDragEnd={(event) => {
+                const { active, over } = event;
+                if (over && active.id !== over.id) {
+                  const oldIndex = store.chatSessions.findIndex(s => s.id === active.id);
+                  const newIndex = store.chatSessions.findIndex(s => s.id === over.id);
+                  if (oldIndex !== -1 && newIndex !== -1) {
+                    store.reorderSessions(oldIndex, newIndex);
+                  }
+                }
               }}
-              className="scroll"
-              subheader={<ListSubheader component="div">CHAT</ListSubheader>}
             >
-              {store.chatSessions.map((session, ix) => (
-                <SessionItem
-                  selected={store.currentSession.id === session.id}
-                  session={session}
-                  switchMe={() => {
-                    store.switchCurrentSession(session);
-                    document.getElementById("message-input")?.focus(); // better way?
+              <SortableContext
+                items={store.chatSessions}
+                strategy={verticalListSortingStrategy}
+              >
+                <MenuList
+                  sx={{
+                    width: "100%",
+                    // bgcolor: 'background.paper',
+                    position: "relative",
+                    overflow: "auto",
+                    // height: '30vh',
+                    height: "60vh",
+                    "& ul": { padding: 0 },
                   }}
-                  deleteMe={() => store.deleteChatSession(session)}
-                  copyMe={() => {
-                    const newSession = createSession(session.name + " Copyed");
-                    newSession.messages = session.messages;
-                    store.createChatSession(newSession, ix);
-                  }}
-                  editMe={() => setConfigureChatConfig(session)}
-                />
-              ))}
-            </MenuList>
+                  className="scroll"
+                  subheader={<ListSubheader component="div">CHAT</ListSubheader>}
+                >
+                  {store.chatSessions.map((session, ix) => (
+                    <SessionItem
+                      key={session.id}
+                      selected={store.currentSession.id === session.id}
+                      session={session}
+                      switchMe={() => {
+                        store.switchCurrentSession(session);
+                        document.getElementById("message-input")?.focus(); // better way?
+                      }}
+                      deleteMe={() => store.deleteChatSession(session)}
+                      copyMe={() => {
+                        const newSession = createSession(session.name + " Copyed");
+                        newSession.messages = session.messages;
+                        store.createChatSession(newSession, ix);
+                      }}
+                      editMe={() => setConfigureChatConfig(session)}
+                    />
+                  ))}
+                </MenuList>
+              </SortableContext>
+            </DndContext>
 
             <Divider />
 

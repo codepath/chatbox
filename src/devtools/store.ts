@@ -152,6 +152,22 @@ export default function useStore() {
         createChatSession(createSession())
     }
 
+    const reorderSessions = (fromIndex: number, toIndex: number) => {
+        // Create a copy of the sessions array
+        const newSessions = [...chatSessions]
+        
+        // Remove the item from its original position
+        const [movedSession] = newSessions.splice(fromIndex, 1)
+        
+        // Insert it at the new position
+        newSessions.splice(toIndex, 0, movedSession)
+        
+        // Update state and persist
+        setSessions(newSessions)
+        
+        console.log('Sessions reordered:', { fromIndex, toIndex, sessionIds: newSessions.map(s => s.id) })
+    }
+
     const setMessages = (session: Session, messages: Message[]) => {
         updateChatSession({
             ...session,
@@ -180,6 +196,7 @@ export default function useStore() {
         updateChatSession,
         deleteChatSession,
         createEmptyChatSession,
+        reorderSessions,
 
         currentSession,
         switchCurrentSession,

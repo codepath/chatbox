@@ -14,6 +14,8 @@ import ChatBubbleOutlineOutlinedIcon from '@mui/icons-material/ChatBubbleOutline
 import MoreHorizOutlinedIcon from '@mui/icons-material/MoreHorizOutlined';
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
 import StyledMenu from './StyledMenu';
+import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 
 const { useState } = React
 
@@ -38,8 +40,25 @@ export default function SessionItem(props: Props) {
         setAnchorEl(null);
     };
 
+    const {
+        attributes,
+        listeners,
+        setNodeRef,
+        transform,
+        transition,
+        isDragging,
+    } = useSortable({ id: session.id });
+
+    const style = {
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.5 : 1,
+    };
+
     return (
         <MenuItem
+            ref={setNodeRef}
+            style={style}
             key={session.id}
             selected={selected}
             onClick={() => switchMe()}
@@ -52,7 +71,7 @@ export default function SessionItem(props: Props) {
                     {session.name}
                 </Typography>
             </ListItemText>
-            <IconButton onClick={handleClick}>
+            <IconButton {...attributes} {...listeners} onClick={handleClick}>
                 <MoreHorizOutlinedIcon />
             </IconButton>
             <StyledMenu
