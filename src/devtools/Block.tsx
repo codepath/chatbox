@@ -59,12 +59,54 @@ export interface Props {
     refreshMsg: () => void
     copyMsg: () => void
     quoteMsg: () => void
+    addToast: (content: string) => void
 }
 
 function _Block(props: Props) {
-    const { msg, setMsg } = props
+    const { msg, setMsg, addToast } = props
     const [isHovering, setIsHovering] = useState(false)
     const [isEditing, setIsEditing] = useState(false)
+    const contentRef = useRef<HTMLDivElement>(null);
+
+    // Add copy buttons to code blocks
+    useEffect(() => {
+        if (isEditing || !contentRef.current) return;
+
+        // Find all code blocks within this message only
+        const codeBlocks = contentRef.current.querySelectorAll('pre.hljs');
+
+        codeBlocks.forEach((block) => {
+            // Skip if button already exists
+            if (block.querySelector('.code-copy-btn')) return;
+
+            // Add relative positioning to parent block
+            (block as HTMLElement).style.position = 'relative';
+
+            // Create copy button
+            const button = document.createElement('button');
+            button.textContent = 'Copy';
+            button.className = 'code-copy-btn';
+
+            // Add click handler to copy code
+            button.onclick = () => {
+                // Get only the code element's text, not the button text
+                const codeElement = block.querySelector('code');
+                const code = codeElement ? codeElement.textContent || '' : '';
+                navigator.clipboard.writeText(code);
+                addToast('Copied');
+            };
+
+            // Add button to code block
+            block.prepend(button);
+        });
+
+        // Cleanup function
+        return () => {
+            if (!contentRef.current) return;
+            const buttons = contentRef.current.querySelectorAll('.code-copy-btn');
+            buttons.forEach(button => button.remove());
+        };
+    }, [msg.content, isEditing, addToast]);
 
     const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
     const open = Boolean(anchorEl);
@@ -151,6 +193,7 @@ function _Block(props: Props) {
                                     />
                                 ) : (
                                     <Box
+                                        ref={contentRef}
                                         sx={{
                                             // bgcolor: "Background",
                                         }}
