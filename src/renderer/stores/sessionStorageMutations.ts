@@ -6,6 +6,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { getLogger } from '@/lib/utils'
 import { defaultSessionsForCN, defaultSessionsForEN } from '@/packages/initial_data'
 import platform from '@/platform'
+import { router } from '@/router'
 import storage from '@/storage'
 import { StorageKey, StorageKeyGenerator } from '@/storage/StoreStorage'
 import { getMessageText, migrateMessage } from '@/utils/message'
@@ -101,6 +102,27 @@ export function saveSession(session: Partial<Session> & { id: Session['id'] }) {
 
 export function removeSession(sessionId: string) {
   const store = getDefaultStore()
+  const currentSessionId = store.get(atoms.currentSessionIdAtom)
+
+  // Only switch session if we're deleting the currently active session
+  if (currentSessionId === sessionId) {
+    const sortedSessions = store.get(atoms.sortedSessionsListAtom)
+    const currentIndex = sortedSessions.findIndex((s) => s.id === sessionId)
+
+    // Find the next suitable session to switch to
+    if (sortedSessions.length > 1) {
+      // Try to switch to the next session, or previous if we're deleting the last one
+      const nextIndex = currentIndex < sortedSessions.length - 1 ? currentIndex + 1 : currentIndex - 1
+      const nextSession = sortedSessions[nextIndex]
+      if (nextSession) {
+        store.set(atoms.currentSessionIdAtom, nextSession.id)
+        router.navigate({
+          to: `/session/${nextSession.id}`,
+        })
+      }
+    }
+  }
+
   store.set(atoms.sessionsListAtom, (sessions) => sessions.filter((s) => s.id !== sessionId))
   storage.removeItem(StorageKeyGenerator.session(sessionId))
 }
