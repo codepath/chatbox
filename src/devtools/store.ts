@@ -122,14 +122,48 @@ export default function useStore() {
     }
 
     const deleteChatSession = (target: Session) => {
+        // Find the index of the session being deleted (for smart navigation)
+        const targetIndex = chatSessions.findIndex((s) => s.id === target.id)
+
+        // Filter out the target session
         const sessions = chatSessions.filter((s) => s.id !== target.id)
+
+        // Ensure at least one session exists
         if (sessions.length === 0) {
             sessions.push(createSession())
         }
-        if (target.id === currentSession.id) {
-            switchCurrentSession(sessions[0])
+
+        // Determine which session to switch to
+        let newCurrentSession: Session
+
+        // Check if the deleted session was the current session
+        const wasCurrentSessionDeleted = target.id === currentSession.id
+
+        if (wasCurrentSessionDeleted) {
+            // Current session was deleted - switch to nearest session
+            // Prefer the session that was below (next), or above (previous) if it was the last one
+            if (targetIndex < sessions.length) {
+                // There's a session at the same index (the next session moved up)
+                newCurrentSession = sessions[targetIndex]
+            } else {
+                // Deleted session was last, use the previous session
+                newCurrentSession = sessions[sessions.length - 1]
+            }
+        } else {
+            // Current session was not deleted - keep it but update reference
+            // This ensures currentSession always references a session that exists in chatSessions
+            const found = sessions.find((s) => s.id === currentSession.id)
+            newCurrentSession = found || sessions[0] // fallback to first session
         }
-        setSessions(sessions)
+
+        // Update sessions list first
+        _setChatSessions(sessions)
+        writeSessions(sessions)
+
+        // Then update currentSession (deferred to ensure React state consistency)
+        setTimeout(() => {
+            switchCurrentSession(newCurrentSession)
+        }, 0)
     }
     const updateChatSession = (session: Session) => {
         const sessions = chatSessions.map((s) => {
@@ -143,7 +177,7 @@ export default function useStore() {
             switchCurrentSession(session)
         }
     }
-    const createChatSession = (session: Session, ix?: number) => {
+    const createChatSession = (session: Session) => {
         const sessions = [...chatSessions, session]
         setSessions(sessions)
         switchCurrentSession(session)

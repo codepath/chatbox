@@ -257,9 +257,10 @@ function Main() {
                       copyMe={() => {
                         const newSession = createSession(session.name + " Copyed");
                         newSession.messages = session.messages;
-                        store.createChatSession(newSession, ix);
+                        store.createChatSession(newSession);
                       }}
                       editMe={() => setConfigureChatConfig(session)}
+                      addToast={store.addToast}
                     />
                   ))}
                 </MenuList>
