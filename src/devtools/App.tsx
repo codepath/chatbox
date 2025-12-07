@@ -3,6 +3,7 @@ import './App.css';
 import Block from './Block'
 import * as client from './client'
 import SessionItem from './SessionItem'
+import SortableSessionItem from './SortableSessionItem'
 import {
     Toolbar, Box, Badge, Snackbar,
     List, ListSubheader, ListItemText, MenuList,
@@ -22,11 +23,59 @@ import * as prompts from './prompts'
 import CleaningServicesIcon from '@mui/icons-material/CleaningServices';
 import CleanWidnow from './CleanWindow';
 import { ThemeSwitcherProvider } from './theme/ThemeSwitcher';
+import {
+    DndContext,
+    closestCenter,
+    KeyboardSensor,
+    PointerSensor,
+    useSensor,
+    useSensors,
+    DragEndEvent,
+    DragStartEvent,
+    DragOverlay,
+} from '@dnd-kit/core';
+import {
+    arrayMove,
+    SortableContext,
+    sortableKeyboardCoordinates,
+    verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 
 const { useEffect, useState } = React
 
 function Main() {
     const store = useStore()
+
+    // Drag and drop sensors
+    const sensors = useSensors(
+        useSensor(PointerSensor),
+        useSensor(KeyboardSensor, {
+            coordinateGetter: sortableKeyboardCoordinates,
+        })
+    );
+
+    const [activeId, setActiveId] = useState<string | null>(null);
+    const [draggedSession, setDraggedSession] = useState<Session | null>(null);
+
+    const handleDragStart = (event: DragStartEvent) => {
+        setActiveId(event.active.id as string);
+        const session = store.chatSessions.find(s => s.id === event.active.id);
+        setDraggedSession(session || null);
+    };
+
+    const handleDragEnd = (event: DragEndEvent) => {
+        const { active, over } = event;
+        if (over && active.id !== over.id) {
+            store.reorderSessions(active.id as string, over.id as string);
+        }
+        setActiveId(null);
+        setDraggedSession(null);
+    };
+
+    const handleDragCancel = () => {
+        setActiveId(null);
+        setDraggedSession(null);
+    };
 
     // 是否展示设置窗口
     const [openSettingWindow, setOpenSettingWindow] = React.useState(false);
@@ -81,29 +130,47 @@ function Main() {
         if (
             store.currentSession.name === 'Untitled'
             && store.currentSession.messages.findIndex(msg => msg.role === 'assistant') !== -1
+            && store.settings.openaiKey && store.settings.openaiKey.trim() !== ''
         ) {
             generateName(store.currentSession)
         }
-    }, [store.currentSession.messages])
+    }, [store.currentSession.messages, store.settings.openaiKey])
 
     const [configureChatConfig, setConfigureChatConfig] = React.useState<Session | null>(null);
 
     const [sessionClean, setSessionClean] = React.useState<Session | null>(null);
 
     const generateName = async (session: Session) => {
-        client.replay(
-            store.settings.openaiKey,
-            store.settings.apiHost,
-            prompts.nameConversation(session.messages.slice(0, 3)),
-            (name) => {
-                name = name.replace(/['"“”]/g, '')
-                session.name = name
-                store.updateChatSession(session)
-            },
-            (err) => {
-                console.log(err)
+        // Skip if API key is not set
+        if (!store.settings.openaiKey || store.settings.openaiKey.trim() === '') {
+            return
+        }
+        
+        try {
+            await client.replay(
+                store.settings.openaiKey,
+                store.settings.apiHost,
+                prompts.nameConversation(session.messages.slice(0, 3)),
+                (name) => {
+                    name = name.replace(/['"""]/g, '')
+                    session.name = name
+                    store.updateChatSession(session)
+                },
+                (err) => {
+                    // Silently fail - name generation is optional
+                    // Only log if it's not an authentication error
+                    if (!err.message.includes('401') && !err.message.includes('Unauthorized')) {
+                        console.log('Failed to generate session name:', err)
+                    }
+                }
+            )
+        } catch (err) {
+            // Silently fail - name generation is optional
+            // Only log if it's not an authentication error
+            if (err instanceof Error && !err.message.includes('401') && !err.message.includes('Unauthorized')) {
+                console.log('Failed to generate session name:', err)
             }
-        )
+        }
     }
 
     const generate = async (session: Session, promptMsgs: Message[], targetMsg: Message) => {
@@ -140,9 +207,86 @@ function Main() {
     }
 
     const [ messageInput, setMessageInput ] = useState('')
+    const previousSessionIdRef = React.useRef<string>(store.currentSession.id)
+    const messageInputRef = React.useRef<string>('')
+    
+    // Keep messageInputRef in sync with messageInput
+    useEffect(() => {
+        messageInputRef.current = messageInput
+    }, [messageInput])
+    
+    // Save draft when messageInput changes (for current session)
+    useEffect(() => {
+        store.saveDraft(store.currentSession.id, messageInput)
+    }, [messageInput])
+    
+    // Handle session switching: save draft for old session, restore draft for new session
+    useEffect(() => {
+        const previousSessionId = previousSessionIdRef.current
+        const currentSessionId = store.currentSession.id
+        
+        // If session changed, save draft for previous session before switching
+        if (previousSessionId !== currentSessionId) {
+            // Save draft for the previous session (using the ref to get the latest value)
+            store.saveDraft(previousSessionId, messageInputRef.current)
+            
+            // Restore draft for the new session
+            const draft = store.getDraft(currentSessionId)
+            setMessageInput(draft)
+            
+            // Update ref to track current session
+            previousSessionIdRef.current = currentSessionId
+            
+            document.getElementById('message-input')?.focus()
+        }
+    }, [store.currentSession.id])
+    
+    // Initialize draft on mount
+    useEffect(() => {
+        const draft = store.getDraft(store.currentSession.id)
+        setMessageInput(draft)
+        messageInputRef.current = draft
+        previousSessionIdRef.current = store.currentSession.id
+    }, [])
+    
     useEffect(() => {
         document.getElementById('message-input')?.focus() // better way?
     }, [messageInput])
+
+    // Keyboard shortcut for creating new chat (Cmd+N on macOS, Ctrl+N on Windows/Linux)
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            // Check if Cmd+N (macOS) or Ctrl+N (Windows/Linux) is pressed
+            const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0
+            const isModifierPressed = isMac ? event.metaKey : event.ctrlKey
+            const isNKey = event.key === 'n' || event.key === 'N'
+
+            if (isModifierPressed && isNKey) {
+                // Check if user is actively typing in an input field, textarea, or contenteditable element
+                const target = event.target as HTMLElement
+                const isInputField = target.tagName === 'INPUT' || 
+                                    target.tagName === 'TEXTAREA' || 
+                                    target.isContentEditable
+
+                // Only trigger shortcut when not actively typing in an input field
+                // This prevents interference with text editing while allowing the shortcut
+                // to work when other parts of the UI have focus
+                if (!isInputField) {
+                    event.preventDefault()
+                    store.createEmptyChatSession()
+                    // Focus the message input after a short delay to ensure the new session is rendered
+                    setTimeout(() => {
+                        document.getElementById('message-input')?.focus()
+                    }, 0)
+                }
+            }
+        }
+
+        window.addEventListener('keydown', handleKeyDown)
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown)
+        }
+    }, [store])
 
     return (
         <Box sx={{
@@ -151,16 +295,24 @@ function Main() {
         }}>
             <Grid container spacing={2} sx={{
                 height: '100%',
+                width: '100%',
+                flexDirection: 'row',
+                display: 'flex',
             }}>
                 <Grid item xs={3}
                     sx={{
                         height: '100%',
+                        display: 'flex',
+                        flexDirection: 'column',
                     }}
                 >
                     <Stack
                         sx={{
                             height: '100%',
                             padding: '20px 0',
+                            display: 'flex',
+                            visibility: 'visible',
+                            width: '100%',
                         }}
                         spacing={2}
                     >
@@ -192,29 +344,64 @@ function Main() {
                                 </ListSubheader>
                             }
                         >
-                            {
-                                store.chatSessions.map((session, ix) => (
-                                    <SessionItem selected={store.currentSession.id === session.id}
-                                        session={session}
-                                        switchMe={() => {
-                                            store.switchCurrentSession(session)
-                                            document.getElementById('message-input')?.focus() // better way?
-                                        }}
-                                        deleteMe={() => store.deleteChatSession(session)}
-                                        copyMe={() => {
-                                            const newSession = createSession(session.name + ' Copyed')
-                                            newSession.messages = session.messages
-                                            store.createChatSession(newSession, ix)
-                                        }}
-                                        editMe={() => setConfigureChatConfig(session)}
-                                    />
-                                ))
-                            }
+                            <DndContext
+                                sensors={sensors}
+                                collisionDetection={closestCenter}
+                                onDragStart={handleDragStart}
+                                onDragEnd={handleDragEnd}
+                                onDragCancel={handleDragCancel}
+                            >
+                                <SortableContext
+                                    items={store.chatSessions.map(s => s.id)}
+                                    strategy={verticalListSortingStrategy}
+                                >
+                                    {
+                                        store.chatSessions.map((session, ix) => (
+                                            <SortableSessionItem
+                                                key={session.id}
+                                                selected={store.currentSession.id === session.id}
+                                                session={session}
+                                                switchMe={() => {
+                                                    // Switch session (draft will be saved/restored via useEffect)
+                                                    store.switchCurrentSession(session)
+                                                    document.getElementById('message-input')?.focus() // better way?
+                                                }}
+                                                deleteMe={() => store.deleteChatSession(session)}
+                                                copyMe={() => {
+                                                    const newSession = createSession(session.name + ' Copyed')
+                                                    newSession.messages = session.messages
+                                                    store.createChatSession(newSession, ix)
+                                                }}
+                                                editMe={() => setConfigureChatConfig(session)}
+                                            />
+                                        ))
+                                    }
+                                </SortableContext>
+                                <DragOverlay style={{ cursor: 'grabbing' }}>
+                                    {draggedSession ? (
+                                        <div style={{ transform: 'rotate(2deg)', boxShadow: '0 4px 8px rgba(0, 0, 0, 0.2)' }}>
+                                            <SessionItem
+                                                session={draggedSession}
+                                                selected={false}
+                                                switchMe={() => {}}
+                                                deleteMe={() => {}}
+                                                copyMe={() => {}}
+                                                editMe={() => {}}
+                                            />
+                                        </div>
+                                    ) : null}
+                                </DragOverlay>
+                            </DndContext>
                         </MenuList>
 
                         <Divider />
 
-                        <MenuItem onClick={() => store.createEmptyChatSession()} >
+                        <MenuItem onClick={() => {
+                            store.createEmptyChatSession()
+                            setTimeout(() => {
+                                document.getElementById('message-input')?.focus()
+                            }, 0)
+                        }} >
                             <ListItemIcon>
                                 <IconButton><AddIcon fontSize="small" /></IconButton>
                             </ListItemIcon>
@@ -222,7 +409,7 @@ function Main() {
                                 New Chat
                             </ListItemText>
                             <Typography variant="body2" color="text.secondary">
-                                {/* ⌘N */}
+                                {navigator.platform.toUpperCase().indexOf('MAC') >= 0 ? '⌘N' : 'Ctrl+N'}
                             </Typography>
                         </MenuItem>
                         <MenuItem onClick={() => {
@@ -263,6 +450,8 @@ function Main() {
                 <Grid item xs={9}
                     sx={{
                         height: '100%',
+                        display: 'flex',
+                        flexDirection: 'column',
                     }}
                 >
                     <Stack sx={{
@@ -349,6 +538,8 @@ function Main() {
                                     const newAssistantMsg = createMessage('assistant', '....')
                                     store.currentSession.messages = [...store.currentSession.messages, newUserMsg, newAssistantMsg]
                                     store.updateChatSession(store.currentSession)
+                                    // Clear draft when message is submitted
+                                    store.clearDraft(store.currentSession.id)
                                     generate(store.currentSession, promptsMsgs, newAssistantMsg)
                                     setScrollToMsg({ msgId: newAssistantMsg.id, smooth: true })
                                 }}
@@ -383,6 +574,8 @@ function Main() {
                             session={sessionClean}
                             save={(session) => {
                                 store.updateChatSession(session)
+                                // Clear draft when session is cleared
+                                store.clearDraft(session.id)
                                 setSessionClean(null)
                             }}
                             close={() => setSessionClean(null)}
@@ -423,10 +616,11 @@ function MessageInput(props: {
         if (event) {
             event.preventDefault()
         }
-        if (messageInput.length === 0) {
+        const trimmedInput = messageInput.trim()
+        if (trimmedInput.length === 0) {
             return
         }
-        props.onSubmit(createMessage('user', messageInput))
+        props.onSubmit(createMessage('user', trimmedInput))
         setMessageInput('')
     }
     return (
@@ -443,7 +637,7 @@ function MessageInput(props: {
                         autoFocus
                         id='message-input'
                         onKeyDown={(event) => {
-                            if (event.keyCode === 13 && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+                            if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
                                 event.preventDefault()
                                 submit()
                                 return
